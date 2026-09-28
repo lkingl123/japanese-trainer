@@ -2,7 +2,7 @@
 
 One Japanese verb a day, learned with a mnemonic hook and re-tested until it sticks.
 
-Live at **<https://nihongo-trainer.vercel.app>**.
+Live at **<https://japanese-trainer-mu.vercel.app>**.
 
 Built on the method in `docs/method.md`: every verb is chunked into syllables
 (`sound`) and paired with a one-line image (`hook`) that reproduces those sounds
