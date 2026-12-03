@@ -96,6 +96,11 @@ export interface UserProgress {
    * Distinct from `records`, which tracks verbs actually being learned.
    */
   knownVerbIds: string[];
+  /**
+   * The last session scored under the pass bar (8/10), so the next one is a
+   * practice day: no new verb, the same words again until a session passes.
+   */
+  practicePending?: boolean;
 }
 
 // ===== Session Types =====
@@ -105,6 +110,7 @@ export interface DailySession {
   dayIndex: number;
   dayOfWeek: number; // 1-7 within the current week batch
   isWeekTest: boolean; // day 7 — full-week review
+  isPractice: boolean; // last session missed the bar — no new verb today
   newVerb: Verb | null; // null on the week-test day
   questions: ReviewQuestion[];
 }

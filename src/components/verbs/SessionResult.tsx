@@ -10,27 +10,42 @@ interface SessionResultProps {
   result: Result;
   streak: number;
   isWeekTest: boolean;
+  passed: boolean;
+  /** Tomorrow is a practice day (no new verb). */
+  practiceNext: boolean;
 }
 
 /**
  * End of a session. The verbs that were missed are the only thing worth
  * dwelling on, so they get the space — the score is a single line.
  */
-export default function SessionResult({ result, streak, isWeekTest }: SessionResultProps) {
+export default function SessionResult({
+  result,
+  streak,
+  isWeekTest,
+  passed,
+  practiceNext,
+}: SessionResultProps) {
   const { totalQuestions, correctAnswers, missed } = result;
   const perfect = missed.length === 0;
-  const pct = totalQuestions > 0 ? Math.round((correctAnswers / totalQuestions) * 100) : 0;
 
   return (
     <div className="slide-up">
       <div className="text-center py-8">
-        <span className="text-5xl block mb-3">{perfect ? '🎉' : pct >= 70 ? '👍' : '💪'}</span>
+        <span className="text-5xl block mb-3">{perfect ? '🎉' : passed ? '👍' : '💪'}</span>
         <h1 className="text-2xl font-bold mb-1">
           {isWeekTest ? 'Week complete' : 'Session complete'}
         </h1>
         <p className="text-text-secondary text-sm">
           {correctAnswers} of {totalQuestions} correct
           {streak > 0 && ` · 🔥 ${streak}`}
+        </p>
+        <p className={`mt-3 text-sm font-semibold ${passed ? 'text-success' : 'text-error'}`}>
+          {passed
+            ? 'Passed — new verb tomorrow'
+            : practiceNext
+              ? 'Under 8/10 — practice day tomorrow, same words, no new verb'
+              : 'Under 8/10'}
         </p>
       </div>
 

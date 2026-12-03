@@ -26,6 +26,7 @@ const DEFAULT_PROGRESS: UserProgress = {
   lastSessionDate: null,
   records: {},
   knownVerbIds: [],
+  practicePending: false,
 };
 
 // ===== Date helpers =====
@@ -112,6 +113,7 @@ function sanitize(parsed: Partial<UserProgress>): UserProgress {
     lastSessionDate: dateField(parsed.lastSessionDate, null),
     records,
     knownVerbIds,
+    practicePending: parsed.practicePending === true,
   };
 }
 
@@ -282,6 +284,7 @@ export async function completeSession(
     dayOfWeek: number;
     weekIndex: number;
     rotationIndex: number;
+    practicePending?: boolean;
   },
   /**
    * The day the session was built for. A session started at 23:59 and finished

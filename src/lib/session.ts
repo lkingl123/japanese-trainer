@@ -25,6 +25,19 @@ import { verbs, getWeekVerbs, getTotalWeeks, WEEK_LENGTH } from '@/data/verbs/di
 /** Hard ceiling on questions in one session, the new verb included. */
 export const MAX_QUESTIONS = 10;
 
+/**
+ * Score needed to move on to a new verb. Below this (7/10 or worse) the next
+ * day is a practice day: no new verb, the same words again, until a session
+ * clears the bar. Moving on at 6/10 just piles new words on unlearned ones.
+ */
+export const PASS_RATIO = 0.8;
+
+/** True when a session's score is good enough to move on. */
+export function passedSession(correct: number, total: number): boolean {
+  if (total <= 0) return true;
+  return correct / total >= PASS_RATIO;
+}
+
 /** Keeps a stored counter inside a usable range. */
 function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
@@ -125,8 +138,12 @@ export function buildDailySession(progress: UserProgress, date: string): DailySe
   // A short final week tests as soon as its verbs run out.
   const isWeekTest = dayOfWeek > weekVerbs.length;
 
+  // A practice day re-runs what has been taught so far with no new verb,
+  // because the last session scored under the pass bar.
+  const isPractice = progress.practicePending === true;
+
   // The new verb for today — index within the week is dayOfWeek - 1.
-  const newVerb = isWeekTest ? null : weekVerbs[dayOfWeek - 1] ?? null;
+  const newVerb = isWeekTest || isPractice ? null : weekVerbs[dayOfWeek - 1] ?? null;
 
   const thisWeekSource: QuestionSource = isWeekTest ? 'week-test' : 'this-week';
   const thisWeek = isWeekTest ? weekVerbs : weekVerbs.slice(0, dayOfWeek - 1);
@@ -166,6 +183,7 @@ export function buildDailySession(progress: UserProgress, date: string): DailySe
     dayIndex: progress.dayIndex,
     dayOfWeek,
     isWeekTest,
+    isPractice,
     newVerb,
     questions,
   };
@@ -174,13 +192,23 @@ export function buildDailySession(progress: UserProgress, date: string): DailySe
 /**
  * Advances the course after a completed session: day counter forward, the
  * rotation pointer forward, and the week batch forward once day 7 is done.
+ *
+ * `score` gates the move on. Under the pass bar, tomorrow is a practice day
+ * (no new verb) and the course does not move past it until a session passes.
+ * Leaving it out counts as a pass.
  */
-export function advanceProgress(progress: UserProgress): {
+export function advanceProgress(
+  progress: UserProgress,
+  score?: { correct: number; total: number }
+): {
   dayIndex: number;
   dayOfWeek: number;
   weekIndex: number;
   rotationIndex: number;
+  practicePending: boolean;
 } {
+  const passed = !score || passedSession(score.correct, score.total);
+
   const known = progress.knownVerbIds;
   const lastWeek = getTotalWeeks(known) - 1;
   const weekIndex = clamp(progress.weekIndex, 0, lastWeek);
@@ -191,6 +219,32 @@ export function advanceProgress(progress: UserProgress): {
   // verb of that week.
   const finishedWeek = dayOfWeek > weekLength;
 
+  // Missed the bar: stay put and practise tomorrow. On a normal day the verb
+  // was still taught, so the position moves past it; the practice flag holds
+  // the next verb back. On the week test the week is not over until it passes.
+  if (!passed) {
+    const taughtToday = !finishedWeek && progress.practicePending !== true;
+    return {
+      dayIndex: progress.dayIndex + 1,
+      dayOfWeek: taughtToday ? dayOfWeek + 1 : dayOfWeek,
+      weekIndex,
+      rotationIndex: progress.rotationIndex + 1,
+      practicePending: true,
+    };
+  }
+
+  // Passed a mid-week practice day: the position already points at the next
+  // verb, so just lift the flag.
+  if (progress.practicePending === true && !finishedWeek) {
+    return {
+      dayIndex: progress.dayIndex + 1,
+      dayOfWeek,
+      weekIndex,
+      rotationIndex: progress.rotationIndex + 1,
+      practicePending: false,
+    };
+  }
+
   // Past the final week's test day there is nothing left to teach. Parking on
   // the test day keeps every learned verb in review instead of wrapping back
   // and re-teaching the last few verbs forever.
@@ -200,6 +254,7 @@ export function advanceProgress(progress: UserProgress): {
       dayOfWeek,
       weekIndex,
       rotationIndex: progress.rotationIndex + 1,
+      practicePending: false,
     };
   }
 
@@ -208,6 +263,7 @@ export function advanceProgress(progress: UserProgress): {
     dayOfWeek: finishedWeek ? 1 : dayOfWeek + 1,
     weekIndex: finishedWeek ? weekIndex + 1 : weekIndex,
     rotationIndex: progress.rotationIndex + 1,
+    practicePending: false,
   };
 }
 

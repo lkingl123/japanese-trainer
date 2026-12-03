@@ -33,6 +33,8 @@ export default function Home() {
   const weekVerbs = getWeekVerbs(progress.weekIndex, progress.knownVerbIds);
   const { dayOfWeek, currentStreak } = progress;
   const isWeekTest = dayOfWeek > weekVerbs.length;
+  // Last session was under 8/10: today repeats the words, no new verb.
+  const isPractice = progress.practicePending === true;
   // Every verb taught: the course stays in review from here on.
   const finished = isCourseComplete(progress);
 
@@ -45,7 +47,7 @@ export default function Home() {
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <span className="text-3xl shrink-0">
-                {doneToday ? '✅' : finished ? '🎓' : isWeekTest ? '🏁' : '⭐'}
+                {doneToday ? '✅' : finished ? '🎓' : isPractice ? '🔁' : isWeekTest ? '🏁' : '⭐'}
               </span>
               <div className="min-w-0">
                 <p className="font-semibold">
@@ -53,7 +55,9 @@ export default function Home() {
                     ? 'Done for today'
                     : finished
                       ? 'Daily review'
-                      : isWeekTest
+                      : isPractice
+                        ? 'Practice day'
+                        : isWeekTest
                         ? `Week ${progress.weekIndex + 1} test`
                         : 'Start today’s verb'}
                 </p>
@@ -61,10 +65,14 @@ export default function Home() {
                   {doneToday
                     ? finished
                       ? 'Review again tomorrow'
-                      : 'Next verb tomorrow'
+                      : isPractice
+                        ? 'Practice again tomorrow — need 8/10'
+                        : 'Next verb tomorrow'
                     : finished
                       ? 'Every verb learned — keeping them sharp'
-                      : isWeekTest
+                      : isPractice
+                        ? 'Same words again — 8/10 unlocks the next verb'
+                        : isWeekTest
                         ? `All ${weekVerbs.length} verbs from this week`
                         : `Day ${dayOfWeek} of ${weekVerbs.length}`}
                   {currentStreak > 0 && ` · 🔥 ${currentStreak}`}
@@ -92,7 +100,7 @@ export default function Home() {
             const taughtCount = isWeekTest ? weekVerbs.length : dayOfWeek - 1;
             const seen = i < taughtCount;
             // Nothing is "today" once today's session is finished.
-            const isToday = !doneToday && !isWeekTest && i === taughtCount;
+            const isToday = !doneToday && !isWeekTest && !isPractice && i === taughtCount;
 
             return (
               <li key={verb.id} className="flex items-center gap-2.5 text-sm">

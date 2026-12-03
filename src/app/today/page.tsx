@@ -10,13 +10,14 @@ import {
   getTodayString,
   markVerbKnown,
 } from '@/lib/storage';
-import { buildDailySession, advanceProgress } from '@/lib/session';
+import { buildDailySession, advanceProgress, passedSession } from '@/lib/session';
 import VerbLearn from '@/components/verbs/VerbLearn';
+import PracticeRefresh from '@/components/verbs/PracticeRefresh';
 import VerbQuiz from '@/components/verbs/VerbQuiz';
 import SessionResult from '@/components/verbs/SessionResult';
 import Button from '@/components/ui/Button';
 
-type Stage = 'loading' | 'learn' | 'quiz' | 'done' | 'already-done';
+type Stage = 'loading' | 'refresh' | 'learn' | 'quiz' | 'done' | 'already-done';
 
 export default function TodayPage() {
   const [stage, setStage] = useState<Stage>('loading');
@@ -24,6 +25,7 @@ export default function TodayPage() {
   const [session, setSession] = useState<DailySession | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [streak, setStreak] = useState(0);
+  const [practiceNext, setPracticeNext] = useState(false);
 
   useEffect(() => {
     loadProgressWithSync().then((p) => {
@@ -37,8 +39,9 @@ export default function TodayPage() {
 
       const s = buildDailySession(p, getTodayString());
       setSession(s);
-      // The week-test day has no new verb, so it goes straight to the quiz.
-      setStage(s.newVerb ? 'learn' : 'quiz');
+      // A practice day re-reads the words first; the week-test day has no new
+      // verb, so it goes straight to the quiz.
+      setStage(s.isPractice ? 'refresh' : s.newVerb ? 'learn' : 'quiz');
     });
   }, []);
 
@@ -70,8 +73,11 @@ export default function TodayPage() {
     const latest = await getProgress();
     // Stamp the day the session was built for, so crossing midnight mid-session
     // does not consume tomorrow without teaching its verb.
-    const updated = await completeSession(advanceProgress(latest), session?.date);
+    // Under 8/10 holds the next verb back: tomorrow is a practice day.
+    const score = { correct: r.correctAnswers, total: r.totalQuestions };
+    const updated = await completeSession(advanceProgress(latest, score), session?.date);
     setStreak(updated.currentStreak);
+    setPracticeNext(updated.practicePending === true);
   }
 
   if (stage === 'loading') {
@@ -89,7 +95,8 @@ export default function TodayPage() {
           <span className="text-5xl block mb-4">✅</span>
           <h1 className="text-2xl font-bold mb-2">Done for today</h1>
           <p className="text-text-secondary text-sm">
-            Next verb tomorrow{streak > 0 ? ` · 🔥 ${streak}` : ''}
+            {progress?.practicePending ? 'Practice again tomorrow' : 'Next verb tomorrow'}
+            {streak > 0 ? ` · 🔥 ${streak}` : ''}
           </p>
         </div>
         <Link href="/">
@@ -112,6 +119,19 @@ export default function TodayPage() {
         >
           ← Exit
         </Link>
+      )}
+
+      {stage === 'refresh' && (
+        <PracticeRefresh
+          verbs={[
+            ...new Map(
+              session.questions
+                .filter((q) => q.source !== 'past-week')
+                .map((q) => [q.verb.id, q.verb])
+            ).values(),
+          ]}
+          onContinue={() => setStage('quiz')}
+        />
       )}
 
       {stage === 'learn' && session.newVerb && (
@@ -139,7 +159,13 @@ export default function TodayPage() {
       )}
 
       {stage === 'done' && result && (
-        <SessionResult result={result} streak={streak} isWeekTest={session.isWeekTest} />
+        <SessionResult
+          result={result}
+          streak={streak}
+          isWeekTest={session.isWeekTest}
+          passed={passedSession(result.correctAnswers, result.totalQuestions)}
+          practiceNext={practiceNext}
+        />
       )}
     </div>
   );

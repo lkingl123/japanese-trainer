@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { buildDailySession, advanceProgress, WEEK_LENGTH, MAX_QUESTIONS } from './session';
+import {
+  buildDailySession,
+  advanceProgress,
+  passedSession,
+  WEEK_LENGTH,
+  MAX_QUESTIONS,
+} from './session';
 import { verbs, getWeekVerbs, getTotalWeeks } from '@/data/verbs/dictionary';
 import { UserProgress, VerbRecord } from './types';
 
@@ -270,5 +276,63 @@ describe('walking the course day by day', () => {
       expect(buildDailySession(progress, DATE).questions.length).toBeGreaterThan(0);
       progress = nextDay(progress);
     }
+  });
+});
+
+describe('the 8/10 pass bar', () => {
+  it('passes at 8/10 and fails at 7/10', () => {
+    expect(passedSession(8, 10)).toBe(true);
+    expect(passedSession(7, 10)).toBe(false);
+  });
+
+  it('under 8/10 makes tomorrow a practice day with no new verb', () => {
+    const today = makeProgress({ dayIndex: 3, dayOfWeek: 3 });
+    const next = { ...today, ...advanceProgress(today, { correct: 7, total: 10 }) };
+    expect(next.practicePending).toBe(true);
+
+    const session = buildDailySession(next, DATE);
+    expect(session.isPractice).toBe(true);
+    expect(session.newVerb).toBeNull();
+
+    // Retests every verb taught so far this week, including yesterday's.
+    const week = getWeekVerbs(0).slice(0, 3).map((v) => v.id);
+    const asked = new Set(session.questions.map((q) => q.verb.id));
+    for (const id of week) expect(asked).toContain(id);
+  });
+
+  it('keeps practising until a session passes, then teaches the next verb', () => {
+    let p = makeProgress({ dayIndex: 3, dayOfWeek: 3 });
+    p = { ...p, ...advanceProgress(p, { correct: 6, total: 10 }) };
+    p = { ...p, ...advanceProgress(p, { correct: 7, total: 10 }) };
+    expect(buildDailySession(p, DATE).newVerb).toBeNull();
+
+    p = { ...p, ...advanceProgress(p, { correct: 8, total: 10 }) };
+    expect(p.practicePending).toBe(false);
+    expect(buildDailySession(p, DATE).newVerb?.id).toBe(getWeekVerbs(0)[3].id);
+  });
+
+  it('repeats the week test until it passes', () => {
+    const len = getWeekVerbs(0).length;
+    let p = makeProgress({ dayOfWeek: len + 1 });
+    p = { ...p, ...advanceProgress(p, { correct: 5, total: 10 }) };
+    expect(p.weekIndex).toBe(0);
+    expect(buildDailySession(p, DATE).isWeekTest).toBe(true);
+
+    p = { ...p, ...advanceProgress(p, { correct: 9, total: 10 }) };
+    expect(p.weekIndex).toBe(1);
+    expect(p.dayOfWeek).toBe(1);
+    expect(p.practicePending).toBe(false);
+  });
+
+  it('still teaches every verb in order when some days are failed', () => {
+    let progress = makeProgress();
+    const taught: string[] = [];
+    for (let i = 0; i < (verbs.length + getTotalWeeks()) * 2 + 5; i++) {
+      const session = buildDailySession(progress, DATE);
+      if (session.newVerb) taught.push(session.newVerb.id);
+      const correct = i % 3 === 0 ? 5 : 9;
+      progress = { ...progress, ...advanceProgress(progress, { correct, total: 10 }) };
+    }
+    expect(taught).toEqual(verbs.map((v) => v.id));
   });
 });
